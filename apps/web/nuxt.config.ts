@@ -216,35 +216,18 @@ export default defineNuxtConfig({
     key: process.env.SUPABASE_KEY || process.env.NUXT_PUBLIC_SUPABASE_KEY,
     types: '~/types/supabase.db.types.ts',
     useSsrCookies: true,
-    cookieOptions: {
-      maxAge: 60 * 60 * 8,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-    },
     clientOptions: {
       auth: {
         flowType: 'pkce',
         autoRefreshToken: true,
         detectSessionInUrl: true,
         persistSession: true,
+        experimental: {
+          recoveryCodes: true,
+        },
       },
     },
-    redirect: true,
-    redirectOptions: {
-      login: '/auth/login',
-      callback: '/auth/callback',
-      include: ['/dashboard', '/dashboard/**'],
-      exclude: [
-        '/',
-        '/features',
-        '/security',
-        '/integrations',
-        '/about',
-        '/contact',
-        '/auth/**',
-      ],
-      saveRedirectToCookie: true,
-    },
+    redirect: false,
   },
 
   mcp: {
@@ -257,11 +240,6 @@ export default defineNuxtConfig({
     '/auth/**': { robots: false },
     '/dashboard/**': { robots: false },
   },
-
-  // prerender: {
-  //   crawlLinks: true,
-  //   routes: ['/sitemap.xml', '/robots.txt'],
-  // },
 
   experimental: {
     payloadExtraction: true,
