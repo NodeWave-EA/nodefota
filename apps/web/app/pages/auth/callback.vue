@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAuthActions } from '~/composables/auth/use-auth-actions'
 import { useAuthRedirect } from '~/composables/auth/use-auth-redirect'
 
 definePageMeta({
@@ -11,6 +12,7 @@ useSeoMeta({
 
 const route = useRoute()
 const user = useSupabaseUser()
+const { getAuthenticatorAssuranceLevel } = useAuthActions()
 const { redirectAfterAuth } = useAuthRedirect()
 
 const errorMessage = ref<string | null>(null)
@@ -20,9 +22,22 @@ watch(
   async (currentUser) => {
     if (!currentUser)
       return
+
     const next = typeof route.query.next === 'string'
       ? route.query.next
       : undefined
+
+    const aal = await getAuthenticatorAssuranceLevel().catch(() => null)
+    if (aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2') {
+      await navigateTo({
+        path: '/auth/verification',
+        query: next
+          ? { next }
+          : undefined,
+      }, { replace: true })
+      return
+    }
+
     await redirectAfterAuth(next || '/dashboard')
   },
   { immediate: true },

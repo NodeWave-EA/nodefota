@@ -12,13 +12,10 @@ useSeoMeta({
   description: 'Register an operator account to begin deploying cryptographically verified firmware updates.',
 })
 
-const { signUp, resendVerificationEmail } = useAuthActions()
+const { signUp } = useAuthActions()
 
 const state = reactive<RegisterInput>({ email: '', password: '', fullName: '' })
 const loading = ref(false)
-const resending = ref(false)
-const resent = ref(false)
-const verificationSent = ref(false)
 const errorMsg = ref<string | null>(null)
 
 async function onSubmit() {
@@ -27,10 +24,15 @@ async function onSubmit() {
   try {
     const { session } = await signUp(state)
     if (session) {
-      await navigateTo('/dashboard')
+      await navigateTo('/dashboard', { replace: true })
     }
     else {
-      verificationSent.value = true
+      await navigateTo({
+        path: '/auth/verify-email',
+        query: {
+          email: state.email.trim(),
+        },
+      }, { replace: true })
     }
   }
   catch (err: any) {
@@ -38,22 +40,6 @@ async function onSubmit() {
   }
   finally {
     loading.value = false
-  }
-}
-
-async function onResend() {
-  resending.value = true
-  resent.value = false
-  errorMsg.value = null
-  try {
-    await resendVerificationEmail(state.email)
-    resent.value = true
-  }
-  catch (err: any) {
-    errorMsg.value = err?.message || 'Unable to resend verification email'
-  }
-  finally {
-    resending.value = false
   }
 }
 </script>
@@ -67,57 +53,24 @@ async function onResend() {
           OPERATOR PROVISIONING // SIGNUP
         </span>
         <UBadge
-          :color="verificationSent ? 'success' : 'neutral'"
+          color="neutral"
           variant="outline"
           size="xs"
           class="rounded-xs font-mono text-[10px]"
         >
-          {{ verificationSent ? 'Email Pending' : 'Step 1 of 2' }}
+          Step 1 of 2
         </UBadge>
       </div>
       <h1 class="font-sans text-xl font-bold text-highlighted sm:text-2xl">
-        {{ verificationSent ? 'Verify your email' : 'Create an account' }}
+        Create an account
       </h1>
       <p class="font-sans text-xs leading-relaxed text-muted">
-        {{ verificationSent ? `We sent a confirmation link to ${state.email}` : 'Get started with zero-trust over-the-air firmware management.' }}
+        Get started with zero-trust over-the-air firmware management.
       </p>
     </div>
 
-    <!-- Verification Sent State -->
-    <div v-if="verificationSent" class="flex flex-col gap-4 p-5 sm:p-6">
-      <UAlert
-        v-if="errorMsg"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-alert-triangle"
-        :title="errorMsg"
-        class="rounded-xs text-xs"
-      />
-
-      <UAlert
-        color="success"
-        variant="subtle"
-        icon="i-lucide-mail-check"
-        :title="resent ? 'Verification email resent' : 'Confirmation link dispatched'"
-        description="Click the verification link in your inbox to activate your operator account and access the control plane."
-        class="rounded-xs text-xs"
-      />
-
-      <UButton
-        color="neutral"
-        variant="outline"
-        size="md"
-        :loading="resending"
-        block
-        class="rounded-xs font-mono text-xs font-bold"
-        @click="onResend"
-      >
-        Resend Verification Email
-      </UButton>
-    </div>
-
     <!-- Registration Form -->
-    <div v-else class="flex flex-col gap-4 p-5 sm:p-6">
+    <div class="flex flex-col gap-4 p-5 sm:p-6">
       <UAlert
         v-if="errorMsg"
         color="error"
