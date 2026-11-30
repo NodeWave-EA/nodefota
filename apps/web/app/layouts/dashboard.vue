@@ -63,6 +63,35 @@ const primaryLinks = computed<NavigationMenuItem[][]>(() => [
   ],
   [
     {
+      label: 'Profile',
+      icon: 'i-lucide-user-circle',
+      to: '/dashboard/profile',
+      defaultOpen: route.path.startsWith('/dashboard/profile'),
+      children: [
+        {
+          label: 'Personal Info',
+          to: '/dashboard/profile',
+          exact: true,
+          onSelect: () => { open.value = false },
+        },
+        {
+          label: 'Security & Passkeys',
+          to: '/dashboard/profile/security',
+          onSelect: () => { open.value = false },
+        },
+        {
+          label: 'Connected Identities',
+          to: '/dashboard/profile/connections',
+          onSelect: () => { open.value = false },
+        },
+        {
+          label: 'Account Management',
+          to: '/dashboard/profile/account',
+          onSelect: () => { open.value = false },
+        },
+      ],
+    },
+    {
       label: 'Settings',
       icon: 'i-lucide-settings',
       to: '/dashboard/settings',
@@ -165,14 +194,19 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
   ],
   [
     {
-      label: 'Account Settings',
-      icon: 'i-lucide-settings',
-      to: '/dashboard/settings',
+      label: 'Operator Profile',
+      icon: 'i-lucide-user-cog',
+      to: '/dashboard/profile',
     },
     {
-      label: 'API Keys & Tokens',
-      icon: 'i-lucide-key-round',
-      to: '/dashboard/settings/tokens',
+      label: 'Security & Passkeys',
+      icon: 'i-lucide-fingerprint',
+      to: '/dashboard/profile/security',
+    },
+    {
+      label: 'Platform Settings',
+      icon: 'i-lucide-settings',
+      to: '/dashboard/settings',
     },
   ],
   [
