@@ -30,8 +30,22 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - fota_network
-      - supabase_network
+      fota_network:
+        aliases:
+          - supabase.127.0.0.1.nip.io
+          - supabase.localhost
+          - web.127.0.0.1.nip.io
+          - web.localhost
+          - api.127.0.0.1.nip.io
+          - api.localhost
+      supabase_network:
+        aliases:
+          - supabase.127.0.0.1.nip.io
+          - supabase.localhost
+          - web.127.0.0.1.nip.io
+          - web.localhost
+          - api.127.0.0.1.nip.io
+          - api.localhost
 
 volumes:
   caddy_data:

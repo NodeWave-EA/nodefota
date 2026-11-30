@@ -92,6 +92,10 @@ switch_env() {
     --dev | dev)
       echo "==> Switching environment to DEVELOPMENT..."
       link_if_present docker-compose.dev.yml docker-compose.yml
+      link_if_present .env.nodefota.development .env.nodefota
+      if [ ! -e ".env.nodefota" ]; then
+        echo "  ⚠ Warning: .env.nodefota.development not found (create it from .env.nodefota.template)" >&2
+      fi
       link_if_present apps/api/docker-compose.api.dev.yml apps/api/docker-compose.yml
       link_if_present apps/api/.env.development apps/api/.env
       if [ ! -e "apps/api/.env" ]; then
@@ -109,6 +113,10 @@ switch_env() {
     --prod | prod)
       echo "==> Switching environment to PRODUCTION..."
       link_if_present docker-compose.prod.yml docker-compose.yml
+      link_if_present .env.nodefota.production .env.nodefota
+      if [ ! -e ".env.nodefota" ]; then
+        echo "  ⚠ Warning: .env.nodefota.production not found (create it from .env.nodefota.template)" >&2
+      fi
       link_if_present apps/api/docker-compose.api.prod.yml apps/api/docker-compose.yml
       link_if_present apps/api/.env.production apps/api/.env
       if [ ! -e "apps/api/.env" ]; then

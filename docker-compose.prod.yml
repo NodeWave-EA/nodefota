@@ -4,9 +4,62 @@ include:
   - path: ./apps/api/docker-compose.api.prod.yml
   - path: ./apps/web/docker-compose.web.prod.yml
   - path: ./docker/supabase/docker-compose.yml
+    env_file:
+      - ./docker/supabase/.env
+      - ./.env.nodefota.production
   - path: ./docker/supabase/docker-compose.rustfs.yml
   - path: ./docker/caddy/docker-compose.caddy.yml
   - path: docker/mqtt/docker-compose.mqtt.yml
+
+x-caddy-ca-trust: &caddy-ca-trust
+  depends_on:
+    ca-trust-init:
+      condition: service_completed_successfully
+  volumes:
+    - caddy-ca-bundle:/etc/ssl/certs:ro
+  environment:
+    SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+    NODE_EXTRA_CA_CERTS: /etc/ssl/certs/caddy-root.crt
+
+services:
+  ca-trust-init:
+    image: alpine:3.21
+    depends_on:
+      caddy:
+        condition: service_started
+    volumes:
+      - fota_caddy_data:/caddy-data:ro
+      - caddy-ca-bundle:/ca-bundle
+    command:
+      - /bin/sh
+      - -c
+      - |
+        apk add --no-cache ca-certificates >/dev/null
+        until [ -f /caddy-data/caddy/pki/authorities/local/root.crt ]; do sleep 0.5; done
+        cp /caddy-data/caddy/pki/authorities/local/root.crt /usr/local/share/ca-certificates/caddy-root.crt
+        update-ca-certificates
+        cp -L /etc/ssl/certs/ca-certificates.crt /ca-bundle/ca-certificates.crt
+        cp /caddy-data/caddy/pki/authorities/local/root.crt /ca-bundle/caddy-root.crt
+        chmod 0644 /ca-bundle/ca-certificates.crt /ca-bundle/caddy-root.crt
+
+  auth:
+    <<: *caddy-ca-trust
+    env_file:
+      - ./.env.nodefota.production
+
+  api:
+    <<: *caddy-ca-trust
+
+  web:
+    <<: *caddy-ca-trust
+
+  functions:
+    <<: *caddy-ca-trust
+
+volumes:
+  fota_caddy_data:
+    external: true
+  caddy-ca-bundle:
 
 networks:
   default:
