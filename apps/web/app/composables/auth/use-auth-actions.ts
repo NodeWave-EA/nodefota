@@ -571,6 +571,37 @@ export function useAuthActions() {
     await navigateTo(redirectTo, { replace: true })
   }
 
+  /** 25. Permanently delete the authenticated operator account and associated data */
+  async function deleteAccount() {
+    const { data: userData, error: userErr } = await client.auth.getUser()
+    if (userErr || !userData?.user?.id) {
+      throw new Error('Unable to verify active operator session.')
+    }
+
+    const uid = userData.user.id
+
+    // Delete any uploaded avatar files from Supabase Storage (ignore errors if the bucket or files don't exist)
+    const { data: avatarFiles } = await client.storage.from('avatars').list(uid).catch(() => ({ data: [] }))
+    if (avatarFiles && avatarFiles.length > 0) {
+      const paths = avatarFiles
+        .filter(f => Boolean(f.name))
+        .map(f => `${uid}/${f.name}`)
+      if (paths.length > 0) {
+        await client.storage.from('avatars').remove(paths).catch(() => {})
+      }
+    }
+
+    // Delete the operator account from Supabase Auth (GoTrue) via RPC (ignore 401/403 since the user row is already deleted)
+    const { error: rpcError } = await (client as any).rpc('delete_current_user')
+    if (rpcError) {
+      throw rpcError
+    }
+
+    // 3. Clear local JWT/cookies (ignore 401/403 from GoTrue since the user row is already deleted)
+    await client.auth.signOut({ scope: 'local' }).catch(() => {})
+    await navigateTo('/', { replace: true })
+  }
+
   return {
     signInWithPassword,
     signInWithOAuth,
@@ -599,5 +630,6 @@ export function useAuthActions() {
     generateRecoveryCodes,
     verifyRecoveryCode,
     signOut,
+    deleteAccount,
   }
 }

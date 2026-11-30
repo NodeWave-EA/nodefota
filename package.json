@@ -33,6 +33,8 @@
     "lint": "eslint . --fix --cache --cache-location ./node_modules/.cache/eslint",
     "lint:verbose": "DEBUG=eslint:* eslint . --fix --cache --cache-location ./node_modules/.cache/eslint",
     "typecheck": "bun --filter '*' --parallel --output-style grouped typecheck",
+    "format:sql": "find . \\( -path './node_modules' -o -path './.git' -o -path './docker' \\) -prune -o -name '*.sql' -type f -exec pg_format -i -s 2 {} +",
+    "format:sh": "find . \\( -path './node_modules' -o -path './.git' -o -path './docker' \\) -prune -o -name '*.sh' -type f -exec shfmt -w -i 2 -ci {} +",
     "prepare": "husky"
   },
   "devDependencies": {
@@ -51,6 +53,7 @@
     "*.{sh,bash,zsh,fish}": [
       "shfmt -w -i 2 -ci",
       "shellcheck"
-    ]
+    ],
+    "*.sql": "pg_format -i -s 2"
   }
 }

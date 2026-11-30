@@ -22,7 +22,7 @@ interface UserSessionRecord {
 const toast = useToast()
 const supabase = useSupabaseClient()
 const { user, session, accessToken, fetchVerifiedUser } = useAuthSession()
-const { signOut } = useAuthActions()
+const { deleteAccount } = useAuthActions()
 
 const sessions = ref<UserSessionRecord[]>([])
 const loadingSessions = ref(false)
@@ -322,12 +322,19 @@ async function handleDeleteAccount() {
     return
   deleting.value = true
   try {
-    await signOut('global')
+    await deleteAccount()
+    isDeleteOpen.value = false
+    toast.add({
+      title: 'Account Permanently Deleted',
+      description: 'Your operator account, credentials, and personal data have been erased.',
+      color: 'success',
+      icon: 'i-lucide-check-circle-2',
+    })
   }
   catch (err: any) {
     toast.add({
-      title: 'Closure Failed',
-      description: err?.message || 'Failed to close operator account.',
+      title: 'Deletion Failed',
+      description: err?.message || 'Failed to delete operator account.',
       color: 'error',
       icon: 'i-lucide-alert-triangle',
     })
@@ -521,35 +528,71 @@ async function handleDeleteAccount() {
         </div>
 
         <!-- Danger Zone -->
-        <div class="flex flex-col justify-between gap-4 rounded-xs border border-error/40 bg-error/5 p-6 sm:flex-row sm:items-center">
-          <div class="flex flex-col gap-1">
-            <h2 class="font-mono text-xs font-bold tracking-wider text-error uppercase">
-              CLOSE OPERATOR ACCOUNT
-            </h2>
-            <p class="font-sans text-xs text-muted">
-              Revokes all personal API tokens, removes registered passkeys, and terminates console access. Historical audit logs remain preserved for compliance.
-            </p>
+        <div class="flex flex-col gap-4 rounded-xs border border-error/40 bg-error/5 p-6">
+          <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+            <div class="flex flex-col gap-1">
+              <h2 class="font-mono text-xs font-bold tracking-wider text-error uppercase">
+                PERMANENTLY DELETE OPERATOR ACCOUNT
+              </h2>
+              <p class="font-sans text-xs text-muted">
+                Irreversibly erases your operator identity, credentials, and associated platform assets. You will no longer be able to sign in with this account.
+              </p>
+            </div>
+
+            <UButton
+              color="error"
+              variant="solid"
+              size="sm"
+              icon="i-lucide-user-x"
+              class="w-fit shrink-0 whitespace-nowrap rounded-xs font-mono text-xs font-bold"
+              @click="isDeleteOpen = true"
+            >
+              Delete Account
+            </UButton>
           </div>
 
-          <UButton
-            color="error"
-            variant="solid"
-            size="sm"
-            icon="i-lucide-user-x"
-            class="w-fit shrink-0 whitespace-nowrap rounded-xs font-mono text-xs font-bold"
-            @click="isDeleteOpen = true"
-          >
-            Delete Account
-          </UButton>
+          <div class="rounded-xs border border-error/25 bg-default/80 p-4">
+            <div class="mb-2 flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-wider text-error uppercase">
+              <UIcon name="i-lucide-alert-triangle" class="size-3.5" />
+              <span>ASSOCIATED DATA &amp; ACCESS THAT WILL BE PERMANENTLY LOST</span>
+            </div>
+            <ul class="grid grid-cols-1 gap-1.5 font-sans text-xs text-muted sm:grid-cols-2">
+              <li class="flex items-start gap-2">
+                <span class="mt-1 size-1 shrink-0 rounded-full bg-error" />
+                <span><strong class="text-highlighted">Operator Identity &amp; Profile:</strong> Email login, metadata, role settings, and uploaded S3 avatar files.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="mt-1 size-1 shrink-0 rounded-full bg-error" />
+                <span><strong class="text-highlighted">Credentials &amp; 2FA:</strong> Registered WebAuthn passkeys, TOTP secrets, hardware keys, and recovery codes.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="mt-1 size-1 shrink-0 rounded-full bg-error" />
+                <span><strong class="text-highlighted">Connected OAuth &amp; Sessions:</strong> Linked Google/GitHub providers and all active device sessions.</span>
+              </li>
+              <li class="flex items-start gap-2">
+                <span class="mt-1 size-1 shrink-0 rounded-full bg-error" />
+                <span><strong class="text-highlighted">Personal Tokens &amp; Ownership:</strong> Personal API keys, signing associations, and console access (compliance audit trails remain anonymized).</span>
+              </li>
+            </ul>
+          </div>
         </div>
 
-        <UModal v-model:open="isDeleteOpen" title="Confirm Operator Account Closure">
+        <UModal v-model:open="isDeleteOpen" title="Confirm Permanent Account Deletion">
           <template #body>
             <form class="flex flex-col gap-4" @submit.prevent="handleDeleteAccount">
+              <UAlert
+                color="error"
+                variant="subtle"
+                icon="i-lucide-alert-octagon"
+                title="This action is permanent and cannot be undone."
+                description="Your operator account, uploaded avatar, linked OAuth identities, MFA authenticators, passkeys, API tokens, and active sessions will be permanently deleted from NODEFOTA."
+                class="rounded-xs text-xs"
+              />
+
               <p class="font-sans text-xs text-muted leading-relaxed">
-                This action will immediately revoke your console sessions and personal credentials. Type
+                Consider exporting your operator profile snapshot first. To confirm permanent deletion, type
                 <strong class="font-mono text-highlighted">{{ user?.email }}</strong>
-                to confirm.
+                below:
               </p>
 
               <UInput
@@ -571,7 +614,7 @@ async function handleDeleteAccount() {
                   :disabled="confirmEmail.trim() !== (user?.email || '')"
                   class="rounded-xs font-mono text-xs font-bold"
                 >
-                  Permanently Close Account
+                  Permanently Delete Account
                 </UButton>
               </div>
             </form>
