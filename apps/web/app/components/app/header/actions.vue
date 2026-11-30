@@ -30,7 +30,7 @@ onUnmounted(() => {
 
 <template>
   <div class="inline-flex items-center gap-1.5">
-    <!-- Auth / Console CTAs (visible on md+, mobile drawer handles < md) -->
+    <!-- Auth / Console CTAs (visible on lg+, mobile drawer handles < lg) -->
     <template v-if="user">
       <UButton
         to="/dashboard"
@@ -38,7 +38,7 @@ onUnmounted(() => {
         variant="solid"
         size="xs"
         leading-icon="i-lucide-layout-dashboard"
-        class="hidden md:inline-flex rounded-xs font-mono text-xs font-bold"
+        class="hidden lg:inline-flex rounded-xs font-mono text-xs font-bold"
       >
         Console
       </UButton>
@@ -50,7 +50,7 @@ onUnmounted(() => {
         color="neutral"
         variant="ghost"
         size="xs"
-        class="hidden md:inline-flex rounded-xs font-mono text-xs font-medium text-muted hover:text-highlighted"
+        class="hidden lg:inline-flex rounded-xs font-mono text-xs font-medium text-muted hover:text-highlighted"
       >
         Sign In
       </UButton>
@@ -61,7 +61,7 @@ onUnmounted(() => {
         variant="solid"
         size="xs"
         trailing-icon="i-lucide-arrow-right"
-        class="hidden md:inline-flex rounded-xs font-mono text-xs font-bold"
+        class="hidden lg:inline-flex rounded-xs font-mono text-xs font-bold"
       >
         Register
       </UButton>
@@ -69,7 +69,7 @@ onUnmounted(() => {
 
     <span
       aria-hidden="true"
-      class="mx-0.5 hidden h-4 w-px bg-border md:inline-block"
+      class="mx-0.5 hidden h-4 w-px bg-border lg:inline-block"
     />
 
     <!-- Color Mode Toggle -->

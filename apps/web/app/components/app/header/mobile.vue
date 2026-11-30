@@ -144,18 +144,6 @@ function handleOpenSearch() {
         />
       </button>
 
-      <div class="flex items-center justify-between gap-3 rounded-xs border border-default bg-muted/50 px-3.5 py-2 font-mono text-xs text-default shadow-2xs">
-        <span class="flex items-center gap-2.5">
-          <UIcon
-            name="i-lucide-contrast"
-            class="size-4 shrink-0 text-primary"
-            aria-hidden="true"
-          />
-          <span>Appearance</span>
-        </span>
-        <AppThemeToggle />
-      </div>
-
       <NuxtLink
         :to="siteConfig.social.github"
         target="_blank"
