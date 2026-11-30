@@ -10,6 +10,7 @@ useSeoMeta({
   title: 'Verifying Session | NODEFOTA',
 })
 
+const nuxtApp = useNuxtApp()
 const route = useRoute()
 const user = useSupabaseUser()
 const { getAuthenticatorAssuranceLevel } = useAuthActions()
@@ -17,31 +18,35 @@ const { redirectAfterAuth } = useAuthRedirect()
 
 const errorMessage = ref<string | null>(null)
 
-watch(
-  user,
-  async (currentUser) => {
-    if (!currentUser)
-      return
+if (import.meta.client) {
+  watch(
+    user,
+    async (currentUser) => {
+      if (!currentUser)
+        return
 
-    const next = typeof route.query.next === 'string'
-      ? route.query.next
-      : undefined
+      const next = typeof route.query.next === 'string'
+        ? route.query.next
+        : undefined
 
-    const aal = await getAuthenticatorAssuranceLevel().catch(() => null)
-    if (aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2') {
-      await navigateTo({
-        path: '/auth/verification',
-        query: next
-          ? { next }
-          : undefined,
-      }, { replace: true })
-      return
-    }
+      const aal = await getAuthenticatorAssuranceLevel().catch(() => null)
+      if (aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2') {
+        await nuxtApp.runWithContext(() =>
+          navigateTo({
+            path: '/auth/verification',
+            query: next
+              ? { next }
+              : undefined,
+          }, { replace: true }),
+        )
+        return
+      }
 
-    await redirectAfterAuth(next || '/dashboard')
-  },
-  { immediate: true },
-)
+      await redirectAfterAuth(next || '/dashboard')
+    },
+    { immediate: true },
+  )
+}
 
 onMounted(() => {
   if (typeof route.query.error_description === 'string') {
