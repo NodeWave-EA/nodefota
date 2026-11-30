@@ -1,18 +1,19 @@
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('request', (event) => {
-    const attachGet = (headers: any) => {
-      if (headers && typeof headers.get !== 'function') {
-        headers.get = (name: string) => {
+    const reqHeaders = (event as any)?.req?.headers
+    if (reqHeaders && typeof reqHeaders.get !== 'function') {
+      Object.defineProperty(reqHeaders, 'get', {
+        value: (name: string) => {
           const key = name.toLowerCase()
-          const val = headers[key] ?? headers[name]
+          const val = reqHeaders[key] ?? reqHeaders[name]
           return Array.isArray(val)
             ? val.join(', ')
             : (val ?? null)
-        }
-      }
+        },
+        enumerable: false,
+        configurable: true,
+        writable: true,
+      })
     }
-
-    attachGet((event as any)?.req?.headers)
-    attachGet((event as any)?.node?.req?.headers)
   })
 })

@@ -4,13 +4,18 @@ import { serverSupabaseClient, serverSupabaseSession, serverSupabaseUser } from 
 function ensureCompatibleHeaders(event: H3Event) {
   const headers = (event as any)?.req?.headers
   if (headers && typeof headers.get !== 'function') {
-    headers.get = (name: string) => {
-      const key = name.toLowerCase()
-      const val = headers[key] ?? headers[name]
-      return Array.isArray(val)
-        ? val.join(', ')
-        : (val ?? null)
-    }
+    Object.defineProperty(headers, 'get', {
+      value: (name: string) => {
+        const key = name.toLowerCase()
+        const val = headers[key] ?? headers[name]
+        return Array.isArray(val)
+          ? val.join(', ')
+          : (val ?? null)
+      },
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    })
   }
 }
 
