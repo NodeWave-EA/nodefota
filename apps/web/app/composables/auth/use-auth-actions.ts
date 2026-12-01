@@ -151,6 +151,7 @@ export function useAuthActions() {
     const { data, error } = await client.auth.unlinkIdentity(identity)
     if (error)
       throw error
+    await client.auth.refreshSession().catch(() => {})
     return data
   }
 

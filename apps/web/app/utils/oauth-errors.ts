@@ -21,6 +21,18 @@ const OAUTH_ERROR_CATALOG: Record<string, { title: string, description: string, 
     description: 'The OAuth handshake state expired or was already used. Please try signing in again.',
     isCancellation: true,
   },
+  identity_already_exists: {
+    title: 'Identity Already Linked',
+    description: 'This provider account is already linked to another NODEFOTA operator account. Disconnect it there first or use a different account.',
+  },
+  manual_linking_disabled: {
+    title: 'Account Linking Disabled',
+    description: 'Manual identity linking is currently disabled on the authentication server.',
+  },
+  single_identity_not_deletable: {
+    title: 'Cannot Unlink Primary Identity',
+    description: 'At least one active authentication method must remain linked to your account.',
+  },
   invalid_request: {
     title: 'Invalid OAuth Request',
     description: 'The identity provider rejected the authentication request. Please try again.',

@@ -222,7 +222,7 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
 </script>
 
 <template>
-  <UDashboardGroup unit="rem" storage="local">
+  <UDashboardGroup unit="rem" storage="cookie">
     <UDashboardSidebar
       id="nodefota-console"
       v-model:open="open"

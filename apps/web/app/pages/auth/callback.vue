@@ -19,7 +19,14 @@ const user = useSupabaseUser()
 const { getAuthenticatorAssuranceLevel } = useAuthActions()
 const { redirectAfterAuth } = useAuthRedirect()
 
-const callbackError = ref<ParsedOAuthError | null>(null)
+const initialError = parseOAuthCallbackError(
+  route.query as Record<string, any>,
+  (import.meta.client
+    ? window.location.hash
+    : '') || route.hash,
+)
+
+const callbackError = ref<ParsedOAuthError | null>(initialError)
 const handled = ref(false)
 let timeoutId: ReturnType<typeof setTimeout> | null = null
 
@@ -34,7 +41,10 @@ const safeNext = computed(() => {
 
 const fallbackDestination = computed(() => {
   if (isSignedIn.value) {
-    return { path: safeNext.value || '/dashboard' }
+    return {
+      path: safeNext.value || '/dashboard',
+      hash: '',
+    }
   }
 
   return {
@@ -42,6 +52,7 @@ const fallbackDestination = computed(() => {
     query: safeNext.value && safeNext.value !== '/dashboard'
       ? { next: safeNext.value }
       : undefined,
+    hash: '',
   }
 })
 
@@ -72,14 +83,15 @@ async function handleOAuthError(parsed: ParsedOAuthError) {
     icon: parsed.isCancellation ? 'i-lucide-circle-slash' : 'i-lucide-shield-x',
   })
 
-  if (parsed.isCancellation) {
+  // Return automatically when user cancelled OR when an already-signed-in operator failed an in-app action (e.g. linkIdentity)
+  if (parsed.isCancellation || isSignedIn.value) {
     await nuxtApp.runWithContext(() =>
       navigateTo(fallbackDestination.value, { replace: true }),
     )
   }
 }
 
-if (import.meta.client) {
+if (import.meta.client && !initialError) {
   watch(
     user,
     async (currentUser) => {
@@ -97,6 +109,7 @@ if (import.meta.client) {
             query: safeNext.value
               ? { next: safeNext.value }
               : undefined,
+            hash: '',
           }, { replace: true }),
         )
         return
@@ -109,7 +122,7 @@ if (import.meta.client) {
 }
 
 onMounted(() => {
-  const parsed = parseOAuthCallbackError(
+  const parsed = initialError || parseOAuthCallbackError(
     route.query as Record<string, any>,
     window.location.hash || route.hash,
   )
