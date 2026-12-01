@@ -1,10 +1,13 @@
-export default defineNuxtRouteMiddleware((to, from) => {
-  const isDashboardRoute = (route: typeof to) =>
-    route.path === '/dashboard'
+import type { RouteLocationNormalized } from 'vue-router'
+
+function isDashboardLayoutRoute(route: RouteLocationNormalized): boolean {
+  return route.path === '/dashboard'
     || route.path.startsWith('/dashboard/')
     || route.meta.layout === 'dashboard'
+}
 
-  if (isDashboardRoute(to) || isDashboardRoute(from)) {
+export default defineNuxtRouteMiddleware((to, from) => {
+  if (isDashboardLayoutRoute(to) || isDashboardLayoutRoute(from)) {
     to.meta.layoutTransition = false
     to.meta.pageTransition = false
   }

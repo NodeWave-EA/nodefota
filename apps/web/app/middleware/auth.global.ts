@@ -30,13 +30,13 @@ async function checkAuthenticated(): Promise<boolean> {
     return true
 
   const client = useSupabaseClient()
-  const { data } = await client.auth.getSession()
+  const { data } = await client.auth.getSession().catch(() => ({ data: null }))
   return Boolean(data?.session?.user)
 }
 
 async function needsAal2StepUp(): Promise<boolean> {
   const client = useSupabaseClient()
-  const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel()
+  const { data: aal } = await client.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => ({ data: null }))
   return aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2'
 }
 
@@ -81,9 +81,6 @@ async function handleAuthRoute(to: RouteLocationNormalized, isAuthenticated: boo
 }
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  if (import.meta.server)
-    return
-
   const isDashboard = matchesRoutePrefix(to.path, '/dashboard')
   const isAuth = matchesRoutePrefix(to.path, '/auth')
 

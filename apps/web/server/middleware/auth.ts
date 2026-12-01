@@ -1,4 +1,4 @@
-import { requireAuthUser } from '#server/utils/supabase.ts'
+import { requireAuthUser } from '#server/utils/supabase'
 
 export default defineEventHandler(async (event) => {
   // Only guard private Nuxt server API routes
