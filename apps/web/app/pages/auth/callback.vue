@@ -10,13 +10,14 @@ useSeoMeta({
   title: 'Verifying Session | NODEFOTA',
 })
 
+const toast = useToast()
 const nuxtApp = useNuxtApp()
 const route = useRoute()
 const user = useSupabaseUser()
 const { getAuthenticatorAssuranceLevel } = useAuthActions()
 const { redirectAfterAuth } = useAuthRedirect()
 
-const errorMessage = ref<string | null>(null)
+const hasError = ref(false)
 
 if (import.meta.client) {
   watch(
@@ -50,7 +51,13 @@ if (import.meta.client) {
 
 onMounted(() => {
   if (typeof route.query.error_description === 'string') {
-    errorMessage.value = route.query.error_description
+    hasError.value = true
+    toast.add({
+      title: 'Verification Failed',
+      description: route.query.error_description,
+      color: 'error',
+      icon: 'i-lucide-shield-x',
+    })
   }
 })
 </script>
@@ -62,38 +69,31 @@ onMounted(() => {
         SESSION HANDSHAKE // CALLBACK
       </span>
       <UBadge
-        :color="errorMessage ? 'error' : 'warning'"
+        :color="hasError ? 'error' : 'warning'"
         variant="outline"
         size="xs"
         class="rounded-xs font-mono text-[10px]"
       >
-        {{ errorMessage ? 'Failed' : 'In Progress' }}
+        {{ hasError ? 'Failed' : 'In Progress' }}
       </UBadge>
     </div>
 
     <div class="p-6">
-      <template v-if="errorMessage">
-        <div class="flex flex-col gap-4">
-          <UAlert
-            color="error"
-            variant="subtle"
-            icon="i-lucide-shield-x"
-            title="Verification Failed"
-            :description="errorMessage"
-            class="rounded-xs text-xs"
-          />
-          <UButton
-            to="/auth/login"
-            color="neutral"
-            variant="outline"
-            size="md"
-            block
-            class="rounded-xs font-mono text-xs font-bold"
-          >
-            Back to Sign In
-          </UButton>
-        </div>
-      </template>
+      <div v-if="hasError" class="flex flex-col gap-4">
+        <p class="font-sans text-xs leading-relaxed text-muted">
+          The identity provider returned an authentication error. Return to the sign-in screen to try again.
+        </p>
+        <UButton
+          to="/auth/login"
+          color="neutral"
+          variant="outline"
+          size="md"
+          block
+          class="rounded-xs font-mono text-xs font-bold"
+        >
+          Back to Sign In
+        </UButton>
+      </div>
 
       <div v-else class="flex flex-col items-center gap-3 py-6 text-center">
         <UIcon name="i-lucide-loader-2" class="size-6 animate-spin text-primary" />

@@ -19,32 +19,73 @@ const emit = defineEmits<{
 }>()
 
 const { signInWithOAuth } = useAuthActions()
-const activeProvider = ref<OAuthProvider | null>(null)
+const loadingProvider = ref<OAuthProvider | null>(null)
+let resetTimer: ReturnType<typeof setTimeout> | null = null
+
+function resetState() {
+  loadingProvider.value = null
+  if (resetTimer) {
+    clearTimeout(resetTimer)
+    resetTimer = null
+  }
+}
+
+function handlePageShow(event: PageTransitionEvent) {
+  if (event.persisted) {
+    resetState()
+  }
+}
+
+function handleVisibilityChange() {
+  if (document.visibilityState === 'visible' && loadingProvider.value) {
+    resetState()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('pageshow', handlePageShow)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('pageshow', handlePageShow)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  resetState()
+})
 
 async function handleOAuth(provider: OAuthProvider) {
-  activeProvider.value = provider
+  if (props.disabled || loadingProvider.value)
+    return
+
+  loadingProvider.value = provider
   try {
     await signInWithOAuth(provider, props.next)
+
+    // Fallback reset in case navigation is blocked or user returns without full reload
+    resetTimer = setTimeout(() => {
+      loadingProvider.value = null
+    }, 4000)
   }
   catch (err: any) {
-    emit('error', err?.message || `Unable to authenticate with ${provider}`)
-    activeProvider.value = null
+    resetState()
+    emit('error', err?.message || `Failed to initiate ${provider} sign-in.`)
   }
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="grid grid-cols-2 gap-2">
+    <div class="grid grid-cols-2 gap-2.5">
       <UButton
         type="button"
         color="neutral"
         variant="outline"
         size="md"
         icon="i-simple-icons-google"
-        :loading="activeProvider === 'google'"
-        :disabled="disabled || (activeProvider !== null && activeProvider !== 'google')"
-        class="justify-center rounded-xs font-mono text-xs font-bold"
+        :loading="loadingProvider === 'google'"
+        :disabled="disabled || (loadingProvider !== null && loadingProvider !== 'google')"
+        block
+        class="rounded-xs font-mono text-xs font-bold"
         @click="handleOAuth('google')"
       >
         Google
@@ -56,9 +97,10 @@ async function handleOAuth(provider: OAuthProvider) {
         variant="outline"
         size="md"
         icon="i-simple-icons-github"
-        :loading="activeProvider === 'github'"
-        :disabled="disabled || (activeProvider !== null && activeProvider !== 'github')"
-        class="justify-center rounded-xs font-mono text-xs font-bold"
+        :loading="loadingProvider === 'github'"
+        :disabled="disabled || (loadingProvider !== null && loadingProvider !== 'github')"
+        block
+        class="rounded-xs font-mono text-xs font-bold"
         @click="handleOAuth('github')"
       >
         GitHub
@@ -67,7 +109,7 @@ async function handleOAuth(provider: OAuthProvider) {
 
     <div class="relative flex items-center py-1">
       <div class="grow border-t border-default" />
-      <span class="mx-3 shrink font-mono text-[10px] font-bold tracking-wider text-muted uppercase">
+      <span class="mx-3 shrink font-mono text-[10px] tracking-wider text-muted uppercase">
         OR CONTINUE WITH EMAIL
       </span>
       <div class="grow border-t border-default" />

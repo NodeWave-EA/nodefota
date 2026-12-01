@@ -12,21 +12,41 @@ useSeoMeta({
   description: 'Register an operator account to begin deploying cryptographically verified firmware updates.',
 })
 
+const toast = useToast()
 const { signUp } = useAuthActions()
 
 const state = reactive<RegisterInput>({ email: '', password: '', fullName: '' })
 const loading = ref(false)
-const errorMsg = ref<string | null>(null)
+
+function notifyError(title: string, description?: string) {
+  toast.add({
+    title,
+    description,
+    color: 'error',
+    icon: 'i-lucide-alert-triangle',
+  })
+}
 
 async function onSubmit() {
   loading.value = true
-  errorMsg.value = null
   try {
     const { session } = await signUp(state)
     if (session) {
+      toast.add({
+        title: 'Account Created',
+        description: 'Your operator workspace is ready.',
+        color: 'success',
+        icon: 'i-lucide-check-circle-2',
+      })
       await navigateTo('/dashboard', { replace: true })
     }
     else {
+      toast.add({
+        title: 'Verification Code Sent',
+        description: `Check ${state.email.trim()} for your 6-digit confirmation code.`,
+        color: 'info',
+        icon: 'i-lucide-mail-check',
+      })
       await navigateTo({
         path: '/auth/verify-email',
         query: {
@@ -36,7 +56,7 @@ async function onSubmit() {
     }
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Registration failed'
+    notifyError('Registration Failed', err?.message || 'Unable to create operator account.')
   }
   finally {
     loading.value = false
@@ -71,16 +91,7 @@ async function onSubmit() {
 
     <!-- Registration Form -->
     <div class="flex flex-col gap-4 p-5 sm:p-6">
-      <UAlert
-        v-if="errorMsg"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-alert-triangle"
-        :title="errorMsg"
-        class="rounded-xs text-xs"
-      />
-
-      <AuthOAuthButtons :disabled="loading" @error="errorMsg = $event" />
+      <AuthOAuthButtons :disabled="loading" @error="notifyError('OAuth Sign-Up Failed', $event)" />
 
       <UForm :schema="registerSchema" :state="state" class="flex flex-col gap-4" @submit="onSubmit">
         <UFormField label="Full Name" name="fullName" class="font-mono text-xs font-bold text-highlighted">

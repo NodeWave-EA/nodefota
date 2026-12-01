@@ -9,15 +9,14 @@ useSeoMeta({
   title: 'Signing Out | NODEFOTA',
 })
 
+const toast = useToast()
 const route = useRoute()
 const { signOut } = useAuthActions()
 
 const status = ref<'signing-out' | 'signed-out' | 'error'>('signing-out')
-const errorMsg = ref<string | null>(null)
 
 async function performLogout() {
   status.value = 'signing-out'
-  errorMsg.value = null
 
   const scope = route.query.scope === 'global'
     ? 'global'
@@ -26,10 +25,21 @@ async function performLogout() {
   try {
     await signOut(scope, '/')
     status.value = 'signed-out'
+    toast.add({
+      title: 'Signed Out',
+      description: 'Your operator session has been terminated.',
+      color: 'success',
+      icon: 'i-lucide-log-out',
+    })
   }
   catch (err: any) {
     status.value = 'error'
-    errorMsg.value = err?.message || 'Unable to terminate operator session cleanly.'
+    toast.add({
+      title: 'Sign-Out Interrupted',
+      description: err?.message || 'Unable to terminate operator session cleanly.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
 }
 
@@ -63,15 +73,6 @@ onMounted(performLogout)
 
     <!-- Body -->
     <div class="flex flex-col gap-4 p-5 sm:p-6">
-      <UAlert
-        v-if="status === 'error' && errorMsg"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-alert-triangle"
-        :title="errorMsg"
-        class="rounded-xs text-xs"
-      />
-
       <div v-if="status !== 'error'" class="flex items-center gap-3 rounded-xs border border-default bg-elevated/30 p-4">
         <UIcon name="i-lucide-loader-2" class="size-4 animate-spin text-primary" aria-hidden="true" />
         <span class="font-mono text-xs text-muted">

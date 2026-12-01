@@ -26,9 +26,17 @@ const { redirectAfterAuth } = useAuthRedirect()
 const state = reactive<LoginInput>({ email: '', password: '' })
 const loading = ref(false)
 const passkeyLoading = ref(false)
-const errorMsg = ref<string | null>(null)
 
 const isBusy = computed(() => loading.value || passkeyLoading.value)
+
+function notifyError(title: string, description?: string) {
+  toast.add({
+    title,
+    description,
+    color: 'error',
+    icon: 'i-lucide-alert-triangle',
+  })
+}
 
 async function handlePostLogin(method: 'credentials' | 'passkey') {
   const aal = await getAuthenticatorAssuranceLevel().catch(() => null)
@@ -57,7 +65,6 @@ async function handlePostLogin(method: 'credentials' | 'passkey') {
 
 async function onSubmit() {
   loading.value = true
-  errorMsg.value = null
   try {
     await signInWithPassword(state)
     await handlePostLogin('credentials')
@@ -76,7 +83,7 @@ async function onSubmit() {
       return
     }
 
-    errorMsg.value = err?.message || 'Invalid credentials'
+    notifyError('Sign-In Failed', err?.message || 'Invalid credentials')
   }
   finally {
     loading.value = false
@@ -85,13 +92,12 @@ async function onSubmit() {
 
 async function onPasskeySignIn() {
   passkeyLoading.value = true
-  errorMsg.value = null
   try {
     await signInWithPasskey()
     await handlePostLogin('passkey')
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Passkey authentication failed or was cancelled.'
+    notifyError('Passkey Authentication Failed', err?.message || 'Passkey authentication failed or was cancelled.')
   }
   finally {
     passkeyLoading.value = false
@@ -126,15 +132,6 @@ async function onPasskeySignIn() {
 
     <!-- Primary Credentials -->
     <div class="flex flex-col gap-4 p-5 sm:p-6">
-      <UAlert
-        v-if="errorMsg"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-alert-triangle"
-        :title="errorMsg"
-        class="rounded-xs text-xs"
-      />
-
       <!-- Passkey Sign-In -->
       <UButton
         type="button"
@@ -151,7 +148,7 @@ async function onPasskeySignIn() {
         Sign in with Passkey
       </UButton>
 
-      <AuthOAuthButtons :disabled="isBusy" @error="errorMsg = $event" />
+      <AuthOAuthButtons :disabled="isBusy" @error="notifyError('OAuth Sign-In Failed', $event)" />
 
       <UForm :schema="loginSchema" :state="state" class="flex flex-col gap-4" @submit="onSubmit">
         <UFormField label="Work Email" name="email" class="font-mono text-xs font-bold text-highlighted">

@@ -24,12 +24,6 @@ const otpCode = ref('')
 const verifying = ref(false)
 const resending = ref(false)
 const cooldown = ref(0)
-const errorMsg = ref<string | null>(null)
-const noticeMsg = ref<string | null>(
-  route.query.reason === 'unconfirmed'
-    ? 'Your account email is not verified yet. Enter the 6-digit code from your inbox or request a new verification email below.'
-    : null,
-)
 
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
 
@@ -51,6 +45,17 @@ function startCooldown(seconds = 60) {
   }, 1000)
 }
 
+onMounted(() => {
+  if (route.query.reason === 'unconfirmed') {
+    toast.add({
+      title: 'Email Verification Required',
+      description: 'Your account email is not verified yet. Enter the 6-digit code from your inbox or request a new email.',
+      color: 'info',
+      icon: 'i-lucide-mail-check',
+    })
+  }
+})
+
 onUnmounted(() => {
   if (cooldownTimer)
     clearInterval(cooldownTimer)
@@ -58,12 +63,16 @@ onUnmounted(() => {
 
 async function onVerifyOtp() {
   if (!email.value) {
-    errorMsg.value = 'Enter the email address you registered with.'
+    toast.add({
+      title: 'Email Required',
+      description: 'Enter the email address you registered with.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
     return
   }
 
   verifying.value = true
-  errorMsg.value = null
   try {
     await verifyEmailOtp(email.value, otpCode.value)
     toast.add({
@@ -75,7 +84,12 @@ async function onVerifyOtp() {
     await redirectAfterAuth('/dashboard')
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Invalid or expired 6-digit verification code.'
+    toast.add({
+      title: 'Verification Failed',
+      description: err?.message || 'Invalid or expired 6-digit verification code.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     verifying.value = false
@@ -84,25 +98,33 @@ async function onVerifyOtp() {
 
 async function onResend() {
   if (!email.value) {
-    errorMsg.value = 'Enter your email address first to resend verification.'
+    toast.add({
+      title: 'Email Required',
+      description: 'Enter your email address first to resend verification.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
     return
   }
 
   resending.value = true
-  errorMsg.value = null
   try {
     await resendVerificationEmail(email.value)
-    noticeMsg.value = `A new 6-digit code and confirmation link were sent to ${email.value}.`
     toast.add({
       title: 'Verification Email Sent',
-      description: 'Check your inbox for the new 6-digit code and link.',
+      description: `A new 6-digit code and confirmation link were sent to ${email.value}.`,
       color: 'success',
       icon: 'i-lucide-mail-check',
     })
     startCooldown(60)
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Unable to resend verification email.'
+    toast.add({
+      title: 'Resend Failed',
+      description: err?.message || 'Unable to resend verification email.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     resending.value = false
@@ -143,24 +165,6 @@ async function onResend() {
 
     <!-- Body -->
     <div class="flex flex-col gap-4 p-5 sm:p-6">
-      <UAlert
-        v-if="errorMsg"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-alert-triangle"
-        :title="errorMsg"
-        class="rounded-xs text-xs"
-      />
-
-      <UAlert
-        v-else-if="noticeMsg"
-        color="info"
-        variant="subtle"
-        icon="i-lucide-mail-check"
-        :title="noticeMsg"
-        class="rounded-xs text-xs"
-      />
-
       <!-- Direct Webmail Shortcut -->
       <UButton
         v-if="webmail"

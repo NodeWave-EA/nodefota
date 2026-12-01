@@ -11,22 +11,32 @@ useSeoMeta({
   description: 'Request a secure password reset link for your NODEFOTA operator account.',
 })
 
+const toast = useToast()
 const { requestPasswordReset } = useAuthActions()
 
 const state = reactive({ email: '' })
 const sent = ref(false)
 const loading = ref(false)
-const errorMsg = ref<string | null>(null)
 
 async function onSubmit() {
   loading.value = true
-  errorMsg.value = null
   try {
     await requestPasswordReset(state.email)
     sent.value = true
+    toast.add({
+      title: 'Reset Link Dispatched',
+      description: 'If an account exists for that email address, a password reset link has been sent.',
+      color: 'success',
+      icon: 'i-lucide-mail-check',
+    })
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Unable to send reset email'
+    toast.add({
+      title: 'Reset Request Failed',
+      description: err?.message || 'Unable to send reset email.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     loading.value = false
@@ -56,26 +66,18 @@ async function onSubmit() {
 
     <!-- Form / Sent State -->
     <div class="p-5 sm:p-6">
-      <UAlert
-        v-if="sent"
-        color="success"
-        variant="subtle"
-        icon="i-lucide-check-circle-2"
-        title="Check your inbox"
-        description="If an account exists for that email address, a password reset link has been dispatched."
-        class="rounded-xs text-xs"
-      />
+      <div v-if="sent" class="flex flex-col gap-3 rounded-xs border border-default bg-elevated/30 p-4">
+        <div class="flex items-center gap-2 font-mono text-xs font-bold text-success">
+          <UIcon name="i-lucide-check-circle-2" class="size-4 shrink-0" />
+          <span>RESET LINK DISPATCHED</span>
+        </div>
+        <p class="font-sans text-xs leading-relaxed text-muted">
+          Check your inbox for a one-time password reset link for
+          <span class="font-mono font-semibold text-highlighted">{{ state.email }}</span>.
+        </p>
+      </div>
 
       <UForm v-else :schema="forgotPasswordSchema" :state="state" class="flex flex-col gap-4" @submit="onSubmit">
-        <UAlert
-          v-if="errorMsg"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-alert-triangle"
-          :title="errorMsg"
-          class="rounded-xs text-xs"
-        />
-
         <UFormField label="Work Email" name="email" class="font-mono text-xs font-bold text-highlighted">
           <UInput
             v-model="state.email"

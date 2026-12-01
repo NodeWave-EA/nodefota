@@ -11,21 +11,31 @@ useSeoMeta({
   description: 'Update your operator account password.',
 })
 
+const toast = useToast()
 const { updatePassword } = useAuthActions()
 
 const state = reactive({ password: '' })
 const loading = ref(false)
-const errorMsg = ref<string | null>(null)
 
 async function onSubmit() {
   loading.value = true
-  errorMsg.value = null
   try {
     await updatePassword(state.password)
+    toast.add({
+      title: 'Password Updated',
+      description: 'Your operator credentials have been rotated.',
+      color: 'success',
+      icon: 'i-lucide-check-circle-2',
+    })
     await navigateTo('/dashboard', { replace: true })
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Could not update password'
+    toast.add({
+      title: 'Password Update Failed',
+      description: err?.message || 'Could not update password.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     loading.value = false
@@ -56,15 +66,6 @@ async function onSubmit() {
     <!-- Form Body -->
     <div class="p-5 sm:p-6">
       <UForm :schema="resetPasswordSchema" :state="state" class="flex flex-col gap-4" @submit="onSubmit">
-        <UAlert
-          v-if="errorMsg"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-alert-triangle"
-          :title="errorMsg"
-          class="rounded-xs text-xs"
-        />
-
         <UFormField label="New Password" name="password" class="font-mono text-xs font-bold text-highlighted">
           <template #hint>
             <span class="font-mono text-[10px] font-normal text-muted">Min. 8 chars</span>

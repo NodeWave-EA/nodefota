@@ -11,6 +11,7 @@ useSeoMeta({
   description: 'Complete second-factor verification to unlock the NODEFOTA control plane.',
 })
 
+const toast = useToast()
 const route = useRoute()
 const user = useSupabaseUser()
 const {
@@ -29,7 +30,6 @@ type VerificationMethod = 'totp' | 'webauthn' | 'recovery'
 
 const initializing = ref(true)
 const verifying = ref(false)
-const errorMsg = ref<string | null>(null)
 
 const activeMethod = ref<VerificationMethod>('totp')
 const verifiedTotpFactors = ref<any[]>([])
@@ -78,7 +78,6 @@ const availableMethods = computed(() => {
 
 async function loadVerificationState() {
   initializing.value = true
-  errorMsg.value = null
   try {
     if (!user.value) {
       await navigateTo('/auth/login', { replace: true })
@@ -123,7 +122,12 @@ async function loadVerificationState() {
     }
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Unable to initialize two-factor verification.'
+    toast.add({
+      title: 'Verification Initialization Failed',
+      description: err?.message || 'Unable to initialize two-factor verification.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     initializing.value = false
@@ -135,7 +139,6 @@ onMounted(loadVerificationState)
 function switchMethod(method: VerificationMethod) {
   activeMethod.value = method
   code.value = ''
-  errorMsg.value = null
 
   if (method === 'totp') {
     selectedFactorId.value = verifiedTotpFactors.value[0]?.id || ''
@@ -147,7 +150,6 @@ function switchMethod(method: VerificationMethod) {
 
 async function handleVerify() {
   verifying.value = true
-  errorMsg.value = null
   try {
     if (activeMethod.value === 'totp') {
       const factorId = selectedFactorId.value || verifiedTotpFactors.value[0]?.id
@@ -165,10 +167,22 @@ async function handleVerify() {
       await verifyRecoveryCode(code.value.trim())
     }
 
+    toast.add({
+      title: 'Identity Verified',
+      description: 'Second-factor check completed. Unlocking control plane.',
+      color: 'success',
+      icon: 'i-lucide-shield-check',
+    })
+
     await redirectAfterAuth(nextPath.value || '/dashboard')
   }
   catch (err: any) {
-    errorMsg.value = err?.message || 'Verification failed. Check your credential and try again.'
+    toast.add({
+      title: 'Verification Failed',
+      description: err?.message || 'Verification failed. Check your credential and try again.',
+      color: 'error',
+      icon: 'i-lucide-alert-triangle',
+    })
   }
   finally {
     verifying.value = false
@@ -210,15 +224,6 @@ async function handleCancel() {
       </div>
 
       <template v-else>
-        <UAlert
-          v-if="errorMsg"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-alert-triangle"
-          :title="errorMsg"
-          class="rounded-xs text-xs"
-        />
-
         <!-- Enabled Method Tabs -->
         <div v-if="availableMethods.length > 1" class="flex flex-wrap gap-1.5">
           <UButton
