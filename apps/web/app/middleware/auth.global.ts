@@ -1,4 +1,5 @@
 import type { RouteLocationNormalized } from 'vue-router'
+import { parseOAuthCallbackError } from '~/utils/oauth-errors'
 
 const ALLOWED_AUTHENTICATED_AUTH_ROUTES = new Set([
   '/auth/callback',
@@ -81,6 +82,18 @@ async function handleAuthRoute(to: RouteLocationNormalized, isAuthenticated: boo
 }
 
 export default defineNuxtRouteMiddleware(async (to) => {
+  // Catch OAuth errors when GoTrue falls back to Site URL (e.g. GitHub bad_oauth_state on `/`)
+  if (to.path !== '/auth/callback') {
+    const oauthErr = parseOAuthCallbackError(to.query as Record<string, any>, to.hash)
+    if (oauthErr) {
+      return navigateTo({
+        path: '/auth/callback',
+        query: to.query,
+        hash: to.hash,
+      }, { replace: true })
+    }
+  }
+
   const isDashboard = matchesRoutePrefix(to.path, '/dashboard')
   const isAuth = matchesRoutePrefix(to.path, '/auth')
 

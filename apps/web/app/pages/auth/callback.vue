@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { ParsedOAuthError } from '~/utils/oauth-errors'
 import { useAuthActions } from '~/composables/auth/use-auth-actions'
 import { useAuthRedirect } from '~/composables/auth/use-auth-redirect'
+import { parseOAuthCallbackError } from '~/utils/oauth-errors'
 
 definePageMeta({
   layout: 'auth',
@@ -17,49 +19,119 @@ const user = useSupabaseUser()
 const { getAuthenticatorAssuranceLevel } = useAuthActions()
 const { redirectAfterAuth } = useAuthRedirect()
 
-const hasError = ref(false)
+const callbackError = ref<ParsedOAuthError | null>(null)
+const handled = ref(false)
+let timeoutId: ReturnType<typeof setTimeout> | null = null
+
+const isSignedIn = computed(() => Boolean(user.value?.id || (user.value as any)?.sub))
+
+const safeNext = computed(() => {
+  const raw = route.query.next
+  return typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')
+    ? raw
+    : undefined
+})
+
+const fallbackDestination = computed(() => {
+  if (isSignedIn.value) {
+    return { path: safeNext.value || '/dashboard' }
+  }
+
+  return {
+    path: '/auth/login',
+    query: safeNext.value && safeNext.value !== '/dashboard'
+      ? { next: safeNext.value }
+      : undefined,
+  }
+})
+
+const fallbackReturnLabel = computed(() =>
+  isSignedIn.value
+    ? 'Return to Console'
+    : 'Back to Sign In',
+)
+
+function clearHandshakeTimeout() {
+  if (timeoutId) {
+    clearTimeout(timeoutId)
+    timeoutId = null
+  }
+}
+
+async function handleOAuthError(parsed: ParsedOAuthError) {
+  if (handled.value)
+    return
+  handled.value = true
+  clearHandshakeTimeout()
+  callbackError.value = parsed
+
+  toast.add({
+    title: parsed.title,
+    description: parsed.description,
+    color: parsed.isCancellation ? 'warning' : 'error',
+    icon: parsed.isCancellation ? 'i-lucide-circle-slash' : 'i-lucide-shield-x',
+  })
+
+  if (parsed.isCancellation) {
+    await nuxtApp.runWithContext(() =>
+      navigateTo(fallbackDestination.value, { replace: true }),
+    )
+  }
+}
 
 if (import.meta.client) {
   watch(
     user,
     async (currentUser) => {
-      if (!currentUser)
+      if (!currentUser || handled.value || callbackError.value)
         return
 
-      const next = typeof route.query.next === 'string'
-        ? route.query.next
-        : undefined
+      handled.value = true
+      clearHandshakeTimeout()
 
       const aal = await getAuthenticatorAssuranceLevel().catch(() => null)
       if (aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2') {
         await nuxtApp.runWithContext(() =>
           navigateTo({
             path: '/auth/verification',
-            query: next
-              ? { next }
+            query: safeNext.value
+              ? { next: safeNext.value }
               : undefined,
           }, { replace: true }),
         )
         return
       }
 
-      await redirectAfterAuth(next || '/dashboard')
+      await redirectAfterAuth(safeNext.value || '/dashboard')
     },
     { immediate: true },
   )
 }
 
 onMounted(() => {
-  if (typeof route.query.error_description === 'string') {
-    hasError.value = true
-    toast.add({
-      title: 'Verification Failed',
-      description: route.query.error_description,
-      color: 'error',
-      icon: 'i-lucide-shield-x',
-    })
+  const parsed = parseOAuthCallbackError(
+    route.query as Record<string, any>,
+    window.location.hash || route.hash,
+  )
+
+  if (parsed) {
+    handleOAuthError(parsed)
+    return
   }
+
+  timeoutId = setTimeout(() => {
+    if (!handled.value && !isSignedIn.value) {
+      handleOAuthError({
+        code: 'handshake_timeout',
+        title: 'Verification Timed Out',
+        description: 'No valid authorization code or active session was received. Please try signing in again.',
+        isCancellation: false,
+      })
+    }
+  }, 8000)
 })
+
+onBeforeUnmount(clearHandshakeTimeout)
 </script>
 
 <template>
@@ -69,29 +141,35 @@ onMounted(() => {
         SESSION HANDSHAKE // CALLBACK
       </span>
       <UBadge
-        :color="hasError ? 'error' : 'warning'"
+        :color="callbackError ? (callbackError.isCancellation ? 'warning' : 'error') : 'warning'"
         variant="outline"
         size="xs"
         class="rounded-xs font-mono text-[10px]"
       >
-        {{ hasError ? 'Failed' : 'In Progress' }}
+        {{ callbackError ? (callbackError.isCancellation ? 'Cancelled' : 'Failed') : 'In Progress' }}
       </UBadge>
     </div>
 
     <div class="p-6">
-      <div v-if="hasError" class="flex flex-col gap-4">
-        <p class="font-sans text-xs leading-relaxed text-muted">
-          The identity provider returned an authentication error. Return to the sign-in screen to try again.
-        </p>
+      <div v-if="callbackError" class="flex flex-col gap-4">
+        <div class="flex flex-col gap-1">
+          <p class="font-mono text-xs font-bold text-highlighted">
+            {{ callbackError.title }}
+          </p>
+          <p class="font-sans text-xs leading-relaxed text-muted">
+            {{ callbackError.description }}
+          </p>
+        </div>
+
         <UButton
-          to="/auth/login"
+          :to="fallbackDestination"
           color="neutral"
           variant="outline"
           size="md"
           block
           class="rounded-xs font-mono text-xs font-bold"
         >
-          Back to Sign In
+          {{ fallbackReturnLabel }}
         </UButton>
       </div>
 
