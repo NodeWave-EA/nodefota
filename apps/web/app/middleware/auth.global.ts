@@ -1,3 +1,5 @@
+import type { RouteLocationNormalized } from 'vue-router'
+
 const ALLOWED_AUTHENTICATED_AUTH_ROUTES = new Set([
   '/auth/callback',
   '/auth/logout',
@@ -5,12 +7,21 @@ const ALLOWED_AUTHENTICATED_AUTH_ROUTES = new Set([
   '/auth/verification',
 ])
 
+const SESSION_REQUIRED_AUTH_REDIRECTS: Record<string, string> = {
+  '/auth/reset-password': '/auth/forgot-password',
+  '/auth/verification': '/auth/login',
+}
+
 function getSafeNextPath(rawNext: unknown): string {
   if (typeof rawNext !== 'string')
     return '/dashboard'
   return rawNext.startsWith('/') && !rawNext.startsWith('//')
     ? rawNext
     : '/dashboard'
+}
+
+function matchesRoutePrefix(path: string, base: string): boolean {
+  return path === base || path.startsWith(`${base}/`)
 }
 
 async function checkAuthenticated(): Promise<boolean> {
@@ -29,37 +40,32 @@ async function needsAal2StepUp(): Promise<boolean> {
   return aal?.currentLevel !== 'aal2' && aal?.nextLevel === 'aal2'
 }
 
-export default defineNuxtRouteMiddleware(async (to) => {
-  if (import.meta.server)
-    return
+async function handleDashboardRoute(to: RouteLocationNormalized, isAuthenticated: boolean) {
+  if (!isAuthenticated) {
+    return navigateTo({
+      path: '/auth/login',
+      query: { next: to.fullPath },
+    }, { replace: true })
+  }
 
-  const isDashboardRoute = to.path === '/dashboard' || to.path.startsWith('/dashboard/')
-  const isAuthRoute = to.path === '/auth' || to.path.startsWith('/auth/')
+  if (await needsAal2StepUp()) {
+    return navigateTo({
+      path: '/auth/verification',
+      query: { next: to.fullPath },
+    }, { replace: true })
+  }
+}
 
-  if (!isDashboardRoute && !isAuthRoute)
-    return
-
-  const isAuthenticated = await checkAuthenticated()
-
-  if (isDashboardRoute) {
-    if (!isAuthenticated) {
-      return navigateTo({
-        path: '/auth/login',
-        query: { next: to.fullPath },
-      }, { replace: true })
+async function handleAuthRoute(to: RouteLocationNormalized, isAuthenticated: boolean) {
+  if (!isAuthenticated) {
+    const fallbackPath = SESSION_REQUIRED_AUTH_REDIRECTS[to.path]
+    if (fallbackPath) {
+      return navigateTo({ path: fallbackPath }, { replace: true })
     }
-
-    if (await needsAal2StepUp()) {
-      return navigateTo({
-        path: '/auth/verification',
-        query: { next: to.fullPath },
-      }, { replace: true })
-    }
-
     return
   }
 
-  if (!isAuthenticated || ALLOWED_AUTHENTICATED_AUTH_ROUTES.has(to.path))
+  if (ALLOWED_AUTHENTICATED_AUTH_ROUTES.has(to.path))
     return
 
   const safeNext = getSafeNextPath(to.query.next)
@@ -72,4 +78,21 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   return navigateTo(safeNext, { replace: true })
+}
+
+export default defineNuxtRouteMiddleware(async (to) => {
+  if (import.meta.server)
+    return
+
+  const isDashboard = matchesRoutePrefix(to.path, '/dashboard')
+  const isAuth = matchesRoutePrefix(to.path, '/auth')
+
+  if (!isDashboard && !isAuth)
+    return
+
+  const isAuthenticated = await checkAuthenticated()
+
+  return isDashboard
+    ? handleDashboardRoute(to, isAuthenticated)
+    : handleAuthRoute(to, isAuthenticated)
 })

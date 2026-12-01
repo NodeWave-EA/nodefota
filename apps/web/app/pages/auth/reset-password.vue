@@ -11,6 +11,7 @@ useSeoMeta({
   description: 'Update your operator account password.',
 })
 
+const client = useSupabaseClient()
 const toast = useToast()
 const { updatePassword } = useAuthActions()
 
@@ -41,6 +42,19 @@ async function onSubmit() {
     loading.value = false
   }
 }
+
+onMounted(async () => {
+  const { data } = await client.auth.getSession()
+  if (!data?.session) {
+    toast.add({
+      title: 'Recovery Session Required',
+      description: 'Verify your email reset link or 6-digit recovery code before setting a new password.',
+      color: 'warning',
+      icon: 'i-lucide-shield-alert',
+    })
+    await navigateTo('/auth/forgot-password', { replace: true })
+  }
+})
 </script>
 
 <template>

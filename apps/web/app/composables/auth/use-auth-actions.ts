@@ -86,6 +86,18 @@ export function useAuthActions() {
       throw error
   }
 
+  /** 5b. Verify password reset email using the 6-digit recovery OTP code */
+  async function verifyRecoveryOtp(email: string, token: string) {
+    const { data, error } = await client.auth.verifyOtp({
+      email: email.trim(),
+      token: token.trim(),
+      type: 'recovery',
+    })
+    if (error)
+      throw error
+    return data
+  }
+
   /** 6. Complete password reset (or update password while signed in) */
   async function updatePassword(newPassword: string) {
     const { data, error } = await client.auth.updateUser({
@@ -609,6 +621,7 @@ export function useAuthActions() {
     resendVerificationEmail,
     verifyEmailOtp,
     requestPasswordReset,
+    verifyRecoveryOtp,
     updatePassword,
     updateProfileMetadata,
     updateEmail,
