@@ -1,0 +1,185 @@
+name: Update Submodules
+
+on:
+  schedule:
+    # Runs daily at 07:00 UTC
+    - cron: '0 7 * * *'
+  repository_dispatch:
+    types: [submodule-release-updated]
+  workflow_dispatch:
+    inputs:
+      submodule:
+        description: 'Specific submodule path from .gitmodules (e.g., docker/supabase; leave empty for ALL submodules)'
+        required: false
+        type: string
+      ref:
+        description: Branch or tag to check out (updates .gitmodules branch if mode=branch; leave empty for .gitmodules default)
+        required: false
+        type: string
+      mode:
+        description: 'Tracking mode: branch (uses .gitmodules branch or ref) | tag (uses latest or specified v* tag)'
+        required: false
+        default: branch
+        type: choice
+        options:
+          - branch
+          - tag
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      submodules: ${{ steps.find.outputs.submodules }}
+      has_submodules: ${{ steps.find.outputs.has_submodules }}
+    steps:
+      - name: Checkout parent repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          fetch-depth: 1
+
+      - name: Discover submodules from .gitmodules
+        id: find
+        env:
+          INPUT_SUBMODULE: ${{ github.event.inputs.submodule }}
+          DISPATCH_SUBMODULE: ${{ github.event.client_payload.submodule }}
+          DISPATCH_REPO: ${{ github.event.client_payload.repository }}
+        run: |
+          set -euo pipefail
+          if [ ! -f .gitmodules ]; then
+            echo "No .gitmodules file found."
+            echo "submodules=[]" >> "$GITHUB_OUTPUT"
+            echo "has_submodules=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 1. Explicit manual input takes priority
+          TARGET="${INPUT_SUBMODULE:-$DISPATCH_SUBMODULE}"
+
+          # 2. If triggered via repository_dispatch with repository name/URL, match against .gitmodules url
+          if [ -z "$TARGET" ] && [ -n "$DISPATCH_REPO" ]; then
+            TARGET=$(git config -f .gitmodules --get-regexp '^submodule\..*\.url$' | \
+              awk -v repo="$DISPATCH_REPO" 'tolower($2) ~ tolower(repo) { sub(/^submodule\./, "", $1); sub(/\.url$/, "", $1); print $1; exit }')
+          fi
+
+          if [ -n "$TARGET" ]; then
+            # Verify path exists in .gitmodules
+            MATCHED_PATH=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
+              awk -v t="$TARGET" '$2 == t || $1 == "submodule." t ".path" { print $2; exit }')
+            if [ -z "$MATCHED_PATH" ]; then
+              echo "Submodule '${TARGET}' not found in .gitmodules." >&2
+              exit 1
+            fi
+            JSON=$(printf '["%s"]' "$MATCHED_PATH")
+            echo "submodules=$JSON" >> "$GITHUB_OUTPUT"
+            echo "has_submodules=true" >> "$GITHUB_OUTPUT"
+          else
+            PATHS=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | sort -u)
+            if [ -z "$PATHS" ]; then
+              echo "submodules=[]" >> "$GITHUB_OUTPUT"
+              echo "has_submodules=false" >> "$GITHUB_OUTPUT"
+            else
+              JSON=$(printf '%s\n' "$PATHS" | jq -R . | jq -sc .)
+              echo "submodules=$JSON" >> "$GITHUB_OUTPUT"
+              echo "has_submodules=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+  update:
+    needs: discover
+    if: needs.discover.outputs.has_submodules == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        submodule: ${{ fromJson(needs.discover.outputs.submodules) }}
+    steps:
+      - name: Checkout parent repository
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+          fetch-depth: 1
+          # Use SUBMODULE_TOKEN if any submodule repository is private
+          token: ${{ secrets.SUBMODULE_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Update ${{ matrix.submodule }} from .gitmodules
+        id: sync
+        env:
+          SUBMODULE_PATH: ${{ matrix.submodule }}
+          INPUT_REF: ${{ github.event.inputs.ref || github.event.client_payload.ref }}
+          INPUT_MODE: ${{ github.event.inputs.mode || github.event.client_payload.mode || 'branch' }}
+        run: |
+          set -euo pipefail
+
+          # Resolve submodule section key in .gitmodules matching path
+          SUB_KEY=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
+            awk -v p="$SUBMODULE_PATH" '$2 == p { sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1; exit }')
+          [ -n "$SUB_KEY" ] || { echo "Could not resolve .gitmodules key for ${SUBMODULE_PATH}." >&2; exit 1; }
+
+          git submodule update --init --depth 1 "$SUBMODULE_PATH"
+          OLD_SHA=$(git -C "$SUBMODULE_PATH" rev-parse --short HEAD)
+
+          if [ "$INPUT_MODE" = "tag" ]; then
+            git -C "$SUBMODULE_PATH" fetch --tags --force origin
+            if [ -n "$INPUT_REF" ]; then
+              TARGET_REF="$INPUT_REF"
+            else
+              TARGET_REF=$(git -C "$SUBMODULE_PATH" tag -l 'v*' --sort=-v:refname | head -n1)
+            fi
+            [ -n "$TARGET_REF" ] || { echo "No matching v* tag found for ${SUBMODULE_PATH}." >&2; exit 1; }
+            git -C "$SUBMODULE_PATH" checkout "$TARGET_REF"
+          else
+            if [ -n "$INPUT_REF" ]; then
+              git submodule set-branch --branch "$INPUT_REF" "$SUBMODULE_PATH"
+            fi
+            TARGET_REF=$(git config -f .gitmodules "submodule.${SUB_KEY}.branch" || echo "default")
+            git submodule update --remote --checkout --depth 1 "$SUBMODULE_PATH"
+          fi
+
+          NEW_SHA=$(git -C "$SUBMODULE_PATH" rev-parse --short HEAD)
+          VERSION_LABEL=$(cat "${SUBMODULE_PATH}/.upstream-version" 2>/dev/null || echo "$TARGET_REF")
+          SAFE_SLUG=$(printf '%s' "$SUBMODULE_PATH" | tr '/.' '-')
+
+          echo "old_sha=$OLD_SHA" >> "$GITHUB_OUTPUT"
+          echo "new_sha=$NEW_SHA" >> "$GITHUB_OUTPUT"
+          echo "target_ref=$TARGET_REF" >> "$GITHUB_OUTPUT"
+          echo "version_label=$VERSION_LABEL" >> "$GITHUB_OUTPUT"
+          echo "safe_slug=$SAFE_SLUG" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Submodule ${SUBMODULE_PATH} updated: ${OLD_SHA} -> ${NEW_SHA} (${TARGET_REF})"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Submodule ${SUBMODULE_PATH} is already up to date (${NEW_SHA})."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open Pull Request for submodule bump
+        id: cpr
+        if: steps.sync.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: 'chore(deps): bump ${{ matrix.submodule }} to ${{ steps.sync.outputs.version_label }} (${{ steps.sync.outputs.new_sha }})'
+          branch: 'chore/update-submodule-${{ steps.sync.outputs.safe_slug }}'
+          delete-branch: true
+          title: 'chore(deps): bump ${{ matrix.submodule }} to ${{ steps.sync.outputs.version_label }} (${{ steps.sync.outputs.new_sha }})'
+          body: |
+            Automated submodule update for **`${{ matrix.submodule }}`** (tracking `${{ steps.sync.outputs.target_ref }}`):
+
+            - **Previous commit:** `${{ steps.sync.outputs.old_sha }}`
+            - **New commit:** `${{ steps.sync.outputs.new_sha }}`
+            - **Target ref / version:** `${{ steps.sync.outputs.version_label }}`
+
+      - name: Enable auto-merge on PR
+        if: steps.cpr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_NUM" --auto --squash --delete-branch || \
+            gh pr merge "$PR_NUM" --squash --delete-branch
