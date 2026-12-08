@@ -67,7 +67,6 @@ jobs:
           fi
 
           if [ -n "$TARGET" ]; then
-            # Verify path exists in .gitmodules
             MATCHED_PATH=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
               awk -v t="$TARGET" '$2 == t || $1 == "submodule." t ".path" { print $2; exit }')
             if [ -z "$MATCHED_PATH" ]; then
@@ -103,7 +102,6 @@ jobs:
         with:
           submodules: false
           fetch-depth: 1
-          # Use SUBMODULE_TOKEN if any submodule repository is private
           token: ${{ secrets.SUBMODULE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Update ${{ matrix.submodule }} from .gitmodules
@@ -115,7 +113,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Resolve submodule section key in .gitmodules matching path
           SUB_KEY=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
             awk -v p="$SUBMODULE_PATH" '$2 == p { sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1; exit }')
           [ -n "$SUB_KEY" ] || { echo "Could not resolve .gitmodules key for ${SUBMODULE_PATH}." >&2; exit 1; }
@@ -124,20 +121,28 @@ jobs:
           OLD_SHA=$(git -C "$SUBMODULE_PATH" rev-parse --short HEAD)
 
           if [ "$INPUT_MODE" = "tag" ]; then
-            git -C "$SUBMODULE_PATH" fetch --tags --force origin
+            git -C "$SUBMODULE_PATH" fetch --tags --force --depth 1 origin
             if [ -n "$INPUT_REF" ]; then
               TARGET_REF="$INPUT_REF"
             else
               TARGET_REF=$(git -C "$SUBMODULE_PATH" tag -l 'v*' --sort=-v:refname | head -n1)
             fi
             [ -n "$TARGET_REF" ] || { echo "No matching v* tag found for ${SUBMODULE_PATH}." >&2; exit 1; }
-            git -C "$SUBMODULE_PATH" checkout "$TARGET_REF"
+            git -C "$SUBMODULE_PATH" checkout --detach "$TARGET_REF"
           else
             if [ -n "$INPUT_REF" ]; then
               git submodule set-branch --branch "$INPUT_REF" "$SUBMODULE_PATH"
             fi
-            TARGET_REF=$(git config -f .gitmodules "submodule.${SUB_KEY}.branch" || echo "default")
-            git submodule update --remote --checkout --depth 1 "$SUBMODULE_PATH"
+
+            TARGET_REF=$(git config -f .gitmodules "submodule.${SUB_KEY}.branch" || true)
+            if [ -z "$TARGET_REF" ]; then
+              # Fall back to the remote's default branch (e.g., main)
+              TARGET_REF=$(git -C "$SUBMODULE_PATH" ls-remote --symref origin HEAD | awk '/^ref:/ { sub("refs/heads/", "", $2); print $2; exit }')
+            fi
+
+            # Explicitly fetch the branch refspec so shallow clones populate origin/<branch>
+            git -C "$SUBMODULE_PATH" fetch --depth 1 --force origin "refs/heads/${TARGET_REF}:refs/remotes/origin/${TARGET_REF}"
+            git -C "$SUBMODULE_PATH" checkout --detach "refs/remotes/origin/${TARGET_REF}"
           fi
 
           NEW_SHA=$(git -C "$SUBMODULE_PATH" rev-parse --short HEAD)
